@@ -1,0 +1,9 @@
+[
+  {"firm_slug": "canary-llp", "portal_url": "https://canary-llp.example.run.app",
+   "db_host_url": "postgresql://CREDENTIALS@ep-example.us-east-2.aws.neon.tech/rr",
+   "db_credentials": {"app": "from-secret-manager", "publisher": "from-secret-manager"},
+   "bucket": "rr-random-a1b2c3", "impersonation": {"service": {}, "publisher": {}},
+   "canary_record_id": "uuid", "canary_word": "quillfeather",
+   "custody_sample": [], "page_view_sample": []},
+  {"firm_slug": "canary-two", "portal_url": "https://canary-two.example.run.app"}
+]
