@@ -5,3 +5,4 @@ __pycache__/
 key.json
 stacks.json
 stacks.local.json
+.venv/

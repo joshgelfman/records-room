@@ -23,7 +23,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def pg_bin(name):
-    for d in sorted(pathlib.Path("/usr/lib/postgresql").glob("*/bin"), reverse=True):
+    dirs = sorted(pathlib.Path("/usr/lib/postgresql").glob("*/bin"), reverse=True)
+    dirs += [pathlib.Path(p) for p in ("/opt/homebrew/opt/postgresql@16/bin", "/usr/local/opt/postgresql@16/bin",
+                                       "/Applications/Postgres.app/Contents/Versions/latest/bin")]
+    for d in dirs:
         if (d / name).exists():
             return str(d / name)
     found = shutil.which(name)
@@ -71,11 +74,10 @@ def create(a):
         run(["chown", "-R", "postgres", str(d)])
     as_pg([pg_bin("initdb"), "-D", str(pg / "data"), "-U", "admin", "--pwfile", str(pwfile), "-A", "scram-sha-256"])
     pwfile.unlink()
-    (pg / "sock").mkdir(exist_ok=True)
     if sh_user():
         run(["chown", "-R", "postgres", str(pg)])
     as_pg([pg_bin("pg_ctl"), "-D", str(pg / "data"), "-l", str(pg / "log"), "-w",
-           "-o", f"-p {a.port} -k {pg / 'sock'} -c listen_addresses=localhost", "start"])
+           "-o", f"-p {a.port} -k /tmp -c listen_addresses=localhost", "start"])
 
     pw = {r: secrets.token_urlsafe(24) for r in ("owner", "publisher", "app")}
     admin = f"postgresql://admin:{admin_pw}@localhost:{a.port}/postgres"
@@ -140,7 +142,7 @@ def start(a):
         status = sh_user() + [" ".join(status)]
     if subprocess.run(status, capture_output=True).returncode != 0:
         as_pg([pg_bin("pg_ctl"), "-D", str(pg / "data"), "-l", str(pg / "log"), "-w",
-               "-o", f"-p {s['db_port']} -k {pg / 'sock'} -c listen_addresses=localhost", "start"])
+               "-o", f"-p {s['db_port']} -k /tmp -c listen_addresses=localhost", "start"])
     env = {**os.environ, **env_for(a.home, a.slug)}
     log = open(d / "server.log", "a")
     p = subprocess.Popen([sys.executable, "-m", "uvicorn", "rr.app:app", "--host", a.host, "--port", str(a.web_port),
