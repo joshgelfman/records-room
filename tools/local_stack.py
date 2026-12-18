@@ -90,8 +90,8 @@ def create(a):
     with psycopg.connect(owner, autocommit=True) as c:
         c.execute((ROOT / "schema/001_init.sql").read_text())
         c.execute("insert into stack_identity (firm_slug) values (%s)", (a.slug,))
-        c.execute((ROOT / "schema/002_roles.sql").read_text())
-        c.execute((ROOT / "schema/003_portal.sql").read_text())
+        for f in sorted((ROOT / "schema").glob("0*.sql"))[1:]:   # 002 onward, after stack_identity
+            c.execute(f.read_text())
         people = {}
         for spec in a.person or []:
             email, role = spec.rsplit(":", 1)

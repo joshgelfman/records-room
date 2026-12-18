@@ -30,8 +30,8 @@ def fresh_db(admin_url):
     with psycopg.connect(f"{base}/{name}", autocommit=True) as c:
         c.execute((ROOT / "schema/001_init.sql").read_text())
         c.execute("insert into stack_identity (firm_slug) values ('canary-llp')")
-        c.execute((ROOT / "schema/002_roles.sql").read_text())
-        c.execute((ROOT / "schema/003_portal.sql").read_text())
+        for f in sorted((ROOT / "schema").glob("0*.sql"))[1:]:   # 002 onward, after stack_identity
+            c.execute(f.read_text())
 
     def url(role=None):
         if role is None:
@@ -75,7 +75,24 @@ def _secrets(stack):
     return json.loads(pathlib.Path(stack["secrets_path"]).read_text())
 
 
+_minted = {}
+
+
+def _mint(stack, who):
+    """A brand-new invited person for tests that use one up (revoke), so reruns start clean."""
+    import psycopg, pyotp
+    email, seed = f"{who}-{uuid.uuid4().hex[:8]}@{stack['firm_slug']}.test", pyotp.random_base32()
+    with psycopg.connect(_secrets(stack)["admin_url"], autocommit=True) as c:
+        pid = c.execute("insert into person (email, role, totp_enrolled, invited_by, approved_by_josh_at) "
+                        "values (%s, 'viewer', true, 'test harness', now()) returning id", (email,)).fetchone()[0]
+        c.execute("insert into person_factor (person_id, totp_secret) values (%s, %s)", (pid, seed))
+    _minted[(stack["firm_slug"], who)] = (email, seed)
+    return email, seed
+
+
 def _person(stack, who):
+    if (stack["firm_slug"], who) in _minted:
+        return _minted[(stack["firm_slug"], who)]
     people = _secrets(stack)["people"]
     email = next(e for e in people if e.split("@")[0] == who)
     return email, people[email]["totp_seed"]
@@ -84,7 +101,7 @@ def _person(stack, who):
 @pytest.fixture
 def session_for():
     def make(stack, person="canary"):
-        email, seed = _person(stack, person)
+        email, seed = _mint(stack, person) if person == "revoke-me" else _person(stack, person)
         return Session(stack, email, seed)
     return make
 
