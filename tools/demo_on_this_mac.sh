@@ -6,9 +6,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DATA=${1:?path to wawa-demo-data.tgz}
-H=${RR_HOME:-$HOME/Projects/jg-ventures/records-room/stacks}
+# Postgres refuses to start without a locale when the shell has none (seen on the mini).
+export LC_ALL=${LC_ALL:-en_US.UTF-8} LANG=${LANG:-en_US.UTF-8}
+# The room holds passwords and authenticator seeds, so it lives outside every git folder.
+if [ -z "${RR_HOME:-}" ]; then
+  if [ -d /Volumes/JG-Fast/data ]; then H=/Volumes/JG-Fast/data/records-room/stacks; else H=$HOME/.records-room/stacks; fi
+else H=$RR_HOME; fi
 SLUG=bobs-development
 mkdir -p "$H"
+if git -C "$H" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "refusing: $H is inside a git folder, and the room's secrets would be committed. Set RR_HOME elsewhere." >&2; exit 1
+fi
 
 [ -d .venv ] || python3 -m venv .venv
 .venv/bin/pip install -q -r requirements.txt "qrcode[pil]"
