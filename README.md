@@ -57,6 +57,11 @@ RR_STACKS=$H/stacks.local.json RR_TEST_ADMIN_URL=postgresql://admin@localhost:55
   email and address). Before a real firm: an emailed sign-in link as the first factor (Identity Platform), and
   the seed out of the database. Local stacks keep seeds in `person_factor`; the app refuses to start with seeds
   there unless `RR_LOCAL_FACTORS=1`.
+- **Sign-in lockout.** 30 bad codes for one email in 24 hours lock that person out for a day (the price of capping
+  guesses). It goes away when the emailed link becomes the first factor.
+- **Self-attested steps.** The conflict check is written by the publisher, and there is no approve route yet:
+  approvals are inserted through the portal's role by a script, with a self-reported second factor. Both move to
+  a separate role or the portal's approve step before a real firm.
 - **Records without originals.** A demo room can be published from reading copies (`bytes` null, generation 0);
   the record page says so and offers no download. The publish gate must refuse that for a real firm.
 - **Custody alerts.** A download whose hash doesn't match is refused and logged, but nothing alerts Josh or

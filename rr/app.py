@@ -162,11 +162,30 @@ def FIRM_NAME():
     return _firm_name_cache["n"]
 
 
+_kill_seen = {"mtime": None}
+
+
+def _end_sessions_once():
+    """The kill switch ends every open session, once per throw, so nobody walks back in when it lifts.
+    If the database is down the maintenance page still renders; the next request tries again."""
+    try:
+        mtime = os.stat(S.kill_file).st_mtime
+    except OSError:
+        return
+    if _kill_seen["mtime"] == mtime:
+        return
+    try:
+        with db() as c:
+            c.execute("update portal_session set ended_at = now(), ended_why = 'kill_switch' where ended_at is null")
+        _kill_seen["mtime"] = mtime
+    except psycopg.Error:
+        pass
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
     if S and os.path.exists(S.kill_file) and request.url.path != "/healthz":
-        with db() as c:   # the kill switch ends every open session, so nobody walks back in when it lifts
-            c.execute("update portal_session set ended_at = now(), ended_why = 'kill_switch' where ended_at is null")
+        _end_sessions_once()
         resp = page(request, "maintenance.html", status=503)
         resp.headers["Retry-After"] = "3600"
     else:
