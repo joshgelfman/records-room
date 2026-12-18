@@ -31,6 +31,7 @@ def fresh_db(admin_url):
         c.execute((ROOT / "schema/001_init.sql").read_text())
         c.execute("insert into stack_identity (firm_slug) values ('canary-llp')")
         c.execute((ROOT / "schema/002_roles.sql").read_text())
+        c.execute((ROOT / "schema/003_portal.sql").read_text())
 
     def url(role=None):
         if role is None:
@@ -51,16 +52,93 @@ def load_stacks():
     return json.loads(pathlib.Path(p).read_text())
 
 
-def _phase1(name):
-    @pytest.fixture
-    def f():
-        pytest.fail(f"{name}: not built yet (Phase 1)")
-    return f
+class Session:
+    """A signed-in browser for one person on one stack: real email + authenticator code, no bypass."""
+
+    def __init__(self, stack, email, seed):
+        import httpx, pyotp, re
+        self.c = httpx.Client(base_url=stack["portal_url"], timeout=20)
+        r = self.c.post("/signin", data={"email": email, "code": pyotp.TOTP(seed).now()}, follow_redirects=True)
+        assert r.status_code == 200, f"sign-in failed for {email} on {stack['firm_slug']}"
+        self.c.headers["X-CSRF"] = re.search(r'name="csrf" content="([^"]+)"', r.text).group(1)
+
+    def get(self, path, **kw):
+        return self.c.get(path, **kw)
+
+    def post(self, path, **kw):
+        return self.c.post(path, **kw)
 
 
-session_for = _phase1("session_for (real sign-in with an authenticator code)")
-request_log_lines = _phase1("request_log_lines (Cloud Run request log reader)")
-access_log_count = _phase1("access_log_count")
-revoke = _phase1("revoke (same path Josh and the firm admin use)")
-fire_kill_switch = _phase1("fire_kill_switch")
-restore_all = _phase1("restore_all")
+def _secrets(stack):
+    if not stack.get("local"):
+        pytest.fail("cloud stacks read seeds from Secret Manager: not built yet")
+    return json.loads(pathlib.Path(stack["secrets_path"]).read_text())
+
+
+def _person(stack, who):
+    people = _secrets(stack)["people"]
+    email = next(e for e in people if e.split("@")[0] == who)
+    return email, people[email]["totp_seed"]
+
+
+@pytest.fixture
+def session_for():
+    def make(stack, person="canary"):
+        email, seed = _person(stack, person)
+        return Session(stack, email, seed)
+    return make
+
+
+@pytest.fixture
+def request_log_lines():
+    """Request log lines written since this test started (the platform's log, not the firm's access log)."""
+    start = {}
+    for s in load_stacks():
+        if s.get("local"):
+            start[s["firm_slug"]] = pathlib.Path(s["server_log"]).stat().st_size
+
+    def read(stack):
+        if not stack.get("local"):
+            pytest.fail("Cloud Run request log reader: not built yet")
+        with open(stack["server_log"], "rb") as f:
+            f.seek(start[stack["firm_slug"]])
+            return f.read().decode(errors="ignore").splitlines()
+    return read
+
+
+@pytest.fixture
+def access_log_count():
+    def count(stack):
+        import psycopg
+        with psycopg.connect(_secrets(stack)["admin_url"]) as c:
+            return c.execute("select count(*) from access_log").fetchone()[0]
+    return count
+
+
+@pytest.fixture
+def revoke(session_for):
+    """Same path the firm admin uses: the Revoke button on the People page."""
+    def do(stack, who):
+        import re
+        email, _ = _person(stack, who)
+        admin = session_for(stack, person="admin")
+        page = admin.get("/people").text
+        pid = re.search(r"<td>" + re.escape(email) + r"</td>.*?/people/([0-9a-f-]+)/revoke", page, re.S).group(1)
+        assert admin.post(f"/people/{pid}/revoke").status_code in (200, 303)
+    return do
+
+
+@pytest.fixture
+def fire_kill_switch():
+    def fire(reason):
+        for s in load_stacks():
+            pathlib.Path(s["kill_file"]).write_text(reason)
+    return fire
+
+
+@pytest.fixture
+def restore_all():
+    def restore():
+        for s in load_stacks():
+            pathlib.Path(s["kill_file"]).unlink(missing_ok=True)
+    return restore

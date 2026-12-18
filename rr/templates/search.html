@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Search{% endblock %}
+{% block main %}
+<h1>Search every page</h1>
+<form method="post" action="/search" class="search"><input type="hidden" name="csrf" value="{{ person.csrf }}">
+<input name="q" value="{{ q }}" placeholder="e.g. cross access, drainage easement, Parcel B" autofocus><button>Search</button></form>
+{% if hits is not none %}
+  <p class="count">{{ hits|length }} page{{ 's' if hits|length != 1 }} match{{ 'es' if hits|length == 1 }}.</p>
+  {% for h in hits %}<div class="hit"><a href="/records/{{ h.id }}#p-{{ h.page }}"><b>{{ h.title }}</b> · {{ h.official_ref }} · p. {{ h.page }}</a><p>{{ h.snip }}</p></div>{% endfor %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block bodyclass %}door{% endblock %}
+{% block main %}
+<section class="lock">
+  <h1>{{ firm }}</h1>
+  <p class="sub">Private records room. Invited people only.</p>
+  {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/signin" autocomplete="off">
+    <label>Work email<input type="email" name="email" value="{{ email }}" required autofocus></label>
+    <label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required></label>
+    <button>Open the room</button>
+  </form>
+  <p class="fine">Lost your authenticator? Ask your firm's admin or Records Room to re-invite you. We never reset by email alone.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{% block title %}Records Room{% endblock %} · {{ firm }}</title>
+<link rel="stylesheet" href="/static/rr.css">
+<script src="/static/rr.js" defer></script>
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+<header class="bar">
+  <a class="mark" href="/matters"><span class="seal">RR</span><span><b>{{ firm }}</b><small>Records Room</small></span></a>
+  {% if person %}
+  <nav>
+    <a href="/matters">Binders</a>
+    <a href="/search">Search</a>
+    {% if person.role == 'firm_admin' %}<a href="/people">People</a>{% endif %}
+    <form method="post" action="/signout" class="inline"><input type="hidden" name="csrf" value="{{ person.csrf }}"><button class="link">Sign out</button></form>
+  </nav>
+  {% endif %}
+</header>
+<main>{% block main %}{% endblock %}</main>
+<footer class="plate">Kept and checked by Records Room · originals are byte-exact, every view is logged</footer>
+{% if person %}<meta name="csrf" content="{{ person.csrf }}">{% endif %}
+</body>
+</html>

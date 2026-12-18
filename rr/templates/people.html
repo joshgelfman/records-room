@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}People{% endblock %}
+{% block main %}
+<h1>Who can open this room</h1>
+<p class="sub">Revoking takes effect on that person's next click. To add someone, ask Records Room; every invite is approved by hand.</p>
+<table class="ledger"><thead><tr><th>Email</th><th>Role</th><th></th></tr></thead><tbody>
+{% for x in people %}<tr><td>{{ x.email }}</td><td>{{ 'Admin' if x.role == 'firm_admin' else 'Viewer' }}</td><td>
+{% if x.revoked_at %}Revoked {{ x.revoked_at.strftime('%b %-d, %Y') }}
+{% elif x.id|string != person.id|string %}<form method="post" action="/people/{{ x.id }}/revoke" class="inline"><input type="hidden" name="csrf" value="{{ person.csrf }}"><button class="warn">Revoke</button></form>
+{% else %}You{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}
