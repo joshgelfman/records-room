@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ m.name }}{% endblock %}
 {% block main %}
+{% if demo %}<p class="demo">Demo data. This binder was published by a demo script, not reviewed and approved by Records Room.</p>{% endif %}
 <p class="crumb"><a href="/matters">Binders</a></p>
 <h1>{{ m.name }}</h1>
 <p class="sub">{{ m.address or '' }}{% if m.parcel_ids %} · Parcel {{ m.parcel_ids|join(', ') }}{% endif %}</p>

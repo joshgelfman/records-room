@@ -8,6 +8,7 @@ import hmac
 import html
 import os
 import re
+import secrets
 import time
 import uuid
 from contextlib import asynccontextmanager, contextmanager
@@ -29,6 +30,9 @@ from .storage import LocalStore, NotFound
 HERE = os.path.dirname(__file__)
 SESSION_HOURS = 12
 LINK_SECONDS = 300
+DEMO_SEED = "demo seed, not a review"     # what tools/demo_publish.py writes; shown as a banner, never hidden
+TRIES_PER_EMAIL_AND_IP = 5                # per 15 minutes
+TRIES_PER_EMAIL = 30                      # per 24 hours, from anywhere
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
 
 S: Settings | None = None
@@ -54,6 +58,8 @@ def startup_checks(s: Settings):
             raise SystemExit("refusing to start: database role can bypass row-level security")
         if c.execute("select has_table_privilege(current_user, 'matter', 'UPDATE')").fetchone()[0]:
             raise SystemExit("refusing to start: database role can write content (portal must be read-only)")
+        if os.environ.get("RR_LOCAL_FACTORS") != "1" and c.execute("select exists (select 1 from person_factor)").fetchone()[0]:
+            raise SystemExit("refusing to start: authenticator seeds are stored in the database; only local stacks may do that")
 
 
 @asynccontextmanager
@@ -81,8 +87,12 @@ def signer(salt):
     return URLSafeTimedSerializer(S.secret, salt=salt)
 
 
-def csrf_for(pid) -> str:
-    return hmac.new(S.secret, f"csrf:{pid}".encode(), hashlib.sha256).hexdigest()[:32]
+def csrf_for(session_sha) -> str:
+    return hmac.new(S.secret, f"csrf:{session_sha}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def token_sha(tok: str) -> str:
+    return hashlib.sha256(tok.encode()).hexdigest()
 
 
 def log(c, person_id, action, target=None, request: Request | None = None, words=None, link_expires=None):
@@ -100,21 +110,31 @@ def as_uuid(v) -> str:
         raise Gone()
 
 
-def person_from(request: Request):
+def current_person(request: Request):
+    """The signed-in person, or None. A session counts only while its row is open, unexpired, and the
+    person is approved and not revoked: sign-out, revoke and the kill switch all end it in the database."""
     tok = request.cookies.get("rr")
     if not tok:
-        raise SignedOut()
+        return None
     try:
-        data = signer("session").loads(tok, max_age=SESSION_HOURS * 3600)
+        raw = signer("session").loads(tok, max_age=SESSION_HOURS * 3600)
     except BadSignature:
-        raise SignedOut()
-    if data.get("f") != S.firm_slug:
-        raise SignedOut()
+        return None
+    sha = token_sha(raw)
     with db() as c:
-        p = c.execute("select id, email, role from person where id = %s and revoked_at is null", (data["p"],)).fetchone()
+        p = c.execute("""select p.id, p.email, p.role from portal_session s join person p on p.id = s.person_id
+                         where s.token_sha256 = %s and s.ended_at is null and s.expires_at > now()
+                           and p.revoked_at is null and p.approved_by_josh_at is not null""", (sha,)).fetchone()
+    if p:
+        p["session"] = sha
+        p["csrf"] = csrf_for(sha)
+    return p
+
+
+def person_from(request: Request):
+    p = current_person(request)
     if not p:
-        raise SignedOut()          # revoked people are out on their very next request
-    p["csrf"] = csrf_for(p["id"])
+        raise SignedOut()
     return p
 
 
@@ -145,8 +165,12 @@ def FIRM_NAME():
 @app.middleware("http")
 async def guard(request: Request, call_next):
     if S and os.path.exists(S.kill_file) and request.url.path != "/healthz":
-        return page(request, "maintenance.html")
-    resp = await call_next(request)
+        with db() as c:   # the kill switch ends every open session, so nobody walks back in when it lifts
+            c.execute("update portal_session set ended_at = now(), ended_why = 'kill_switch' where ended_at is null")
+        resp = page(request, "maintenance.html", status=503)
+        resp.headers["Retry-After"] = "3600"
+    else:
+        resp = await call_next(request)
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "no-referrer")
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -157,6 +181,10 @@ async def guard(request: Request, call_next):
 
 @app.exception_handler(Gone)
 async def _gone(request, _e):
+    p = current_person(request)
+    if p:       # a signed-in person asked for something they can't have: that goes in the trail
+        with db() as c:
+            log(c, p["id"], "refused", f"{request.method} {request.url.path[:200]}", request)
     return page(request, "notfound.html", status=404)
 
 
@@ -166,9 +194,6 @@ async def _signed_out(request, _e):
 
 
 # ---------- sign in ----------
-
-_fails: dict[str, list[float]] = {}
-
 
 @app.get("/healthz")
 def healthz():
@@ -180,26 +205,48 @@ def signin_form(request: Request):
     return page(request, "signin.html", error=None, email="")
 
 
+def _code_step(secret: str, code: str, last_step: int):
+    """The time step this code belongs to (current one or either neighbour), if it's newer than the last one used."""
+    totp, now = pyotp.TOTP(secret), int(time.time())
+    for offset in (0, -1, 1):
+        step = now // 30 + offset
+        if step > last_step and hmac.compare_digest(totp.at(step * 30), code):
+            return step
+    return None
+
+
 @app.post("/signin")
 def signin(request: Request, email: str = Form(...), code: str = Form(...)):
-    email = email.strip().lower()
-    now = time.time()
-    recent = [t for t in _fails.get(email, []) if now - t < 900]
-    _fails[email] = recent
+    email = email.strip().lower()[:200]
+    code = re.sub(r"\s", "", code)[:8]
+    ip = request.client.host if request.client else None
     with db() as c:
-        p = c.execute("""select p.id, f.totp_secret from person p left join person_factor f on f.person_id = p.id
-                         where lower(p.email) = %s and p.revoked_at is null""", (email,)).fetchone()
-        ok = (len(recent) < 5 and p is not None and p["totp_secret"] is not None
-              and pyotp.TOTP(p["totp_secret"]).verify(code.strip().replace(" ", ""), valid_window=1))
-        if not ok:
-            _fails[email].append(now)
+        tries = c.execute("""select count(*) filter (where ip is not distinct from %s and at > now() - interval '15 minutes') as near,
+                                    count(*) as day from signin_attempt
+                             where email = %s and not ok and at > now() - interval '24 hours'""", (ip, email)).fetchone()
+        near, day = tries["near"], tries["day"]
+        p = c.execute("""select p.id, f.totp_secret, f.last_step from person p join person_factor f on f.person_id = p.id
+                         where lower(p.email) = %s and p.revoked_at is null and p.approved_by_josh_at is not null""",
+                      (email,)).fetchone()
+        limited = near >= TRIES_PER_EMAIL_AND_IP or day >= TRIES_PER_EMAIL
+        step = None if limited or not p else _code_step(p["totp_secret"], code, p["last_step"])
+        if step is not None:
+            try:
+                c.execute("update person_factor set last_step = %s where person_id = %s", (step, p["id"]))
+            except psycopg.Error:
+                step = None           # another sign-in used this code first
+        c.execute("insert into signin_attempt (email, ip, ok) values (%s, %s, %s)", (email, ip, step is not None))
+        if step is None:
             log(c, p["id"] if p else None, "refused", "sign_in", request)
-            msg = "Too many tries. Wait 15 minutes." if len(recent) >= 5 else "That email and code don't match."
+            msg = "Too many tries. Wait 15 minutes." if limited else "That email and code don't match."
             return page(request, "signin.html", status=401, error=msg, email=email)
+        raw = secrets.token_urlsafe(32)
+        c.execute("insert into portal_session (token_sha256, person_id, expires_at) values (%s, %s, now() + %s * interval '1 hour')",
+                  (token_sha(raw), p["id"], SESSION_HOURS))
         log(c, p["id"], "sign_in", None, request)
     resp = RedirectResponse("/matters", status_code=303)
-    resp.set_cookie("rr", signer("session").dumps({"p": str(p["id"]), "f": S.firm_slug}),
-                    max_age=SESSION_HOURS * 3600, httponly=True, secure=S.cookie_secure, samesite="strict")
+    resp.set_cookie("rr", signer("session").dumps(raw), max_age=SESSION_HOURS * 3600,
+                    httponly=True, secure=S.cookie_secure, samesite="strict")
     return resp
 
 
@@ -208,6 +255,7 @@ async def signout(request: Request):
     p = person_from(request)
     await check_csrf(request, p)
     with db() as c:
+        c.execute("update portal_session set ended_at = now(), ended_why = 'sign_out' where token_sha256 = %s", (p["session"],))
         log(c, p["id"], "sign_out", None, request)
     resp = RedirectResponse("/signin", status_code=303)
     resp.delete_cookie("rr")
@@ -253,7 +301,7 @@ def matter(request: Request, mid: str):
         log(c, p["id"], "view_card", f"matter:{mid}", request)
     carded = [r for r in recs if r["coverage"] == "carded"]
     aside = [r for r in recs if r["coverage"] != "carded"]
-    return page(request, "matter.html", person=p, m=m, carded=carded, aside=aside)
+    return page(request, "matter.html", person=p, m=m, carded=carded, aside=aside, demo=m["published_by"] == DEMO_SEED)
 
 
 def _link(kind, rid, n, gen, pid):
@@ -277,7 +325,7 @@ def record(request: Request, rid: str):
     rid = as_uuid(rid)
     with db() as c:
         r = c.execute("""select r.*, cv.card, cv.version as card_version_no, cv.approved_at as card_approved_at,
-                                m.name as matter_name, m.id as matter_id
+                                m.name as matter_name, m.id as matter_id, m.published_by
                          from record r join matter m on m.id = r.matter_id
                          left join card_version cv on cv.id = r.current_card_version
                          where r.id = %s""", (rid,)).fetchone()
@@ -296,7 +344,8 @@ def record(request: Request, rid: str):
         log(c, p["id"], "view_card", f"record:{rid}", request)
     imgs = [{"n": v["page"], "src": "/img/" + _link("img", rid, v["page"], v["generation"], p["id"])} for v in views]
     has_original = store.exists(r["bucket_object"], r["generation"])
-    return page(request, "record.html", person=p, r=r, card=card, imgs=imgs, linked=linked, has_original=has_original)
+    return page(request, "record.html", person=p, r=r, card=card, imgs=imgs, linked=linked, has_original=has_original,
+                demo=r["published_by"] == DEMO_SEED)
 
 
 @app.get("/img/{tok}")
@@ -350,7 +399,7 @@ def download(request: Request, tok: str, generation: int):
         c.execute("insert into custody_check (record_id, kind, sha256_ok) values (%s, 'download', %s)", (r["id"], ok))
         if not ok:
             log(c, p["id"], "refused", f"download:{r['id']}:hash", request)
-            return page(request, "notfound.html", status=409, custody_failed=True)
+            return page(request, "notfound.html", status=409, person=p, custody_failed=True)
         log(c, p["id"], "download", f"record:{r['id']}", request,
             link_expires=datetime.now(timezone.utc) + timedelta(seconds=LINK_SECONDS))
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", r["official_ref"]).strip("-") + ".pdf"
@@ -417,5 +466,6 @@ async def revoke(request: Request, pid: str):
         raise Gone()
     with db() as c:
         c.execute("update person set revoked_at = now() where id = %s and revoked_at is null", (pid,))
+        c.execute("update portal_session set ended_at = now(), ended_why = 'revoked' where person_id = %s and ended_at is null", (pid,))
         log(c, p["id"], "revoke", f"person:{pid}", request)
     return RedirectResponse("/people", status_code=303)

@@ -58,7 +58,12 @@ class Session:
     def __init__(self, stack, email, seed):
         import httpx, pyotp, re
         self.c = httpx.Client(base_url=stack["portal_url"], timeout=20)
-        r = self.c.post("/signin", data={"email": email, "code": pyotp.TOTP(seed).now()}, follow_redirects=True)
+        import time
+        for _ in range(2):      # a code works once; if this step's code was used, wait for the next one
+            r = self.c.post("/signin", data={"email": email, "code": pyotp.TOTP(seed).now()}, follow_redirects=True)
+            if r.status_code == 200:
+                break
+            time.sleep(31 - time.time() % 30)
         assert r.status_code == 200, f"sign-in failed for {email} on {stack['firm_slug']}"
         self.c.headers["X-CSRF"] = re.search(r'name="csrf" content="([^"]+)"', r.text).group(1)
 
@@ -98,11 +103,19 @@ def _person(stack, who):
     return email, people[email]["totp_seed"]
 
 
+_sessions = {}
+FRESH = ("revoke-me", "fresh")       # people minted new each time, for tests that use a person up
+
+
 @pytest.fixture
 def session_for():
     def make(stack, person="canary"):
-        email, seed = _mint(stack, person) if person == "revoke-me" else _person(stack, person)
-        return Session(stack, email, seed)
+        if person in FRESH:
+            return Session(stack, *_mint(stack, person))
+        key = (stack["firm_slug"], person)
+        if key not in _sessions:                       # codes are one-time, so reuse one sign-in per person
+            _sessions[key] = Session(stack, *_person(stack, person))
+        return _sessions[key]
     return make
 
 
@@ -158,4 +171,5 @@ def restore_all():
     def restore():
         for s in load_stacks():
             pathlib.Path(s["kill_file"]).unlink(missing_ok=True)
+        _sessions.clear()                 # the kill switch ended every session; sign in again after it
     return restore

@@ -76,7 +76,8 @@ def test_kill_switch_takes_every_stack_offline(stacks, fire_kill_switch, restore
     fire_kill_switch(reason="drill")
     try:
         for s in stacks:
-            with urllib.request.urlopen(s["portal_url"] + "/", timeout=10) as r:
-                assert "maintenance" in r.read().decode().lower()
+            with pytest.raises(urllib.error.HTTPError) as e:         # 503 with Retry-After, so monitors see it
+                urllib.request.urlopen(s["portal_url"] + "/", timeout=10)
+            assert e.value.code == 503 and "maintenance" in e.value.read().decode().lower()
     finally:
         restore_all()

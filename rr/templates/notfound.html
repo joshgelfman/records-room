@@ -2,7 +2,7 @@
 {% block title %}Not here{% endblock %}
 {% block main %}
 <section class="lock">
-{% if custody_failed %}<h1>Held back</h1><p>This file didn't match its custody hash, so we didn't serve it. Records Room has been told.</p>
+{% if custody_failed %}<h1>Held back</h1><p>This file didn't match its custody hash, so we didn't serve it. The mismatch is in your room's access log. Please tell Records Room so we can check the original.</p>
 {% else %}<h1>Not here</h1><p>There's nothing at this address in your room.</p>{% endif %}
 <p><a href="/matters">Back to your binders</a></p></section>
 {% endblock %}

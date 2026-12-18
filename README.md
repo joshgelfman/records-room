@@ -17,7 +17,9 @@ No cloud spend and no showing to a named firm without his separate yes (counsel 
 
 | Area | Where | State |
 | --- | --- | --- |
-| Schema, roles, publish gate, append-only hash-chained log | schema/001-003, tests/test_schema.py | passes |
+| Schema, roles, publish gate, append-only hash-chained log | schema/001-006, tests/test_schema.py | passes |
+| Fixes from the independent review (gate bypasses, edits after publish, un-revoke, log tampering, card self-approval) | schema/004-006, tests/test_hardening.py, test_schema_probes.py | passes |
+| Server-side sessions, one-time codes, sign-in limits, refusal trail, kill switch ends sessions | schema/005, tests/test_portal_sessions.py | passes on local stacks |
 | Portal: sign-in (email + authenticator code), binders, card + page viewer, search, byte-exact download, people/revoke, kill switch | rr/app.py, rr/templates | runs locally |
 | Startup refuses wrong firm, RLS-bypassing role, or a role that can write content | tests/test_app_startup.py | passes |
 | Card checks 1-4 | rr/card_check.py, tests/test_card_checks.py | passes |
@@ -25,6 +27,9 @@ No cloud spend and no showing to a named firm without his separate yes (counsel 
 | Cross-stack credentials refused, canary words never cross, revoke within 60 s, every view logged, kill switch | tests/test_cross_stack.py, test_portal_canary.py | passes on local stacks |
 | Custody: downloads hash to the manifest, links die for anyone else, page images marked derived | tests/test_custody.py | passes on local stacks |
 | Bucket refused across stacks | tests/test_cross_stack.py | skipped locally; needs the cloud stacks |
+
+Local stacks run as one OS user on one machine, so the local suite proves the app's and the database's
+behaviour, not infrastructure isolation. The bucket and service-identity walls are untested until cloud stacks exist.
 
 ## Run it locally
 ```
@@ -48,8 +53,14 @@ RR_STACKS=$H/stacks.local.json RR_TEST_ADMIN_URL=postgresql://admin@localhost:55
 ## What is deliberately not real yet
 - **Approval.** `demo_publish.py` writes "demo seed, not a review" as the approver and spot check. The real path
   is Josh approving in the portal after a second factor, with his own spot check (Phase 2). It refuses real firms.
-- **Identity.** Local stacks keep the authenticator seed in `person_factor`. In the cloud each firm's Identity
-  Platform tenant holds the factor and that table stays empty.
+- **Identity.** Sign-in is email + authenticator code, so the code is the only secret (one-time, rate limited per
+  email and address). Before a real firm: an emailed sign-in link as the first factor (Identity Platform), and
+  the seed out of the database. Local stacks keep seeds in `person_factor`; the app refuses to start with seeds
+  there unless `RR_LOCAL_FACTORS=1`.
+- **Records without originals.** A demo room can be published from reading copies (`bytes` null, generation 0);
+  the record page says so and offers no download. The publish gate must refuse that for a real firm.
+- **Custody alerts.** A download whose hash doesn't match is refused and logged, but nothing alerts Josh or
+  withdraws the record yet. Downloads are read whole into memory; stream them before large binders.
 - **Storage.** `rr/storage.py` LocalStore mimics a versioned bucket (immutable generations, md5 precondition).
   The GCS adapter and five-minute signed URLs come with the cloud stack.
 - **Matter bag (BagIt export)** and the firm-admin view of the access log are not built.

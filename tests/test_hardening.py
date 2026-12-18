@@ -33,8 +33,8 @@ def test_publisher_cannot_insert_a_published_matter(fresh_db):
 @pytest.mark.parametrize("spot", ['{}', '{"sampled":6}', '{"sampled":"6","wrong":0,"missing":0}', '{"sampled":6,"wrong":null,"missing":0}'])
 def test_spot_check_with_missing_fields_refused(fresh_db, spot):
     m = seed_matter(fresh_db())
-    _clear_and_approve(fresh_db, m, spot)
-    with pytest.raises(psycopg.Error, match="spot check"):
+    with pytest.raises(psycopg.Error, match="spot check"):        # refused when the approval is written (006)
+        _clear_and_approve(fresh_db, m, spot)
         q(fresh_db("rr_publisher"), "update matter set status='published' where id=%s", (m,))
 
 
@@ -140,3 +140,14 @@ def test_conflict_checks_and_approvals_are_append_only(fresh_db):
         q(pub, "delete from conflict_check where matter_id=%s", (m,))
     with pytest.raises(psycopg.Error, match="append-only"):
         q(fresh_db(), "update approval set spot_check='{}' where matter_id=%s", (m,))
+
+
+def test_cards_are_stamped_by_the_gate_not_by_hand(fresh_db):
+    m = _published(fresh_db)
+    rows = q(fresh_db(), "select cv.approved_by from card_version cv join record r on r.current_card_version = cv.id "
+                         "where r.matter_id = %s", (m,))
+    assert rows and all(a == "josh" for (a,) in rows)
+    m2 = seed_matter(fresh_db())
+    with pytest.raises(psycopg.Error, match="publish gate"):
+        q(fresh_db("rr_publisher"), "update card_version set approved_by='me', approved_at=now() where id = "
+                                    "(select current_card_version from record where matter_id=%s limit 1)", (m2,))

@@ -60,6 +60,8 @@ def create(a):
     if d.exists():
         sys.exit(f"{d} exists; stacks are never overwritten")
     (d / "objects").mkdir(parents=True)
+    os.chmod(d, 0o711)                 # the postgres user may pass through to pg/, nobody may list
+    os.chmod(d / "objects", 0o700)
     pg = d / "pg"
     pg.mkdir()
     admin_pw = secrets.token_urlsafe(24)
@@ -102,7 +104,9 @@ def create(a):
             people[email] = {"role": role, "totp_seed": seed,
                              "otpauth": pyotp.TOTP(seed).provisioning_uri(name=email, issuer_name=f"Records Room ({a.name})")}
 
-    (d / "session.key").write_text(secrets.token_urlsafe(48))
+    key = d / "session.key"
+    key.touch(mode=0o600)
+    key.write_text(secrets.token_urlsafe(48))
     info = {"firm_slug": a.slug, "firm_name": a.name, "db_port": a.port,
             "db_url": {r: f"postgresql://rr_{r}:{pw[r]}@localhost:{a.port}/rr" for r in pw},
             "admin_url": f"postgresql://admin:{admin_pw}@localhost:{a.port}/rr",
@@ -124,7 +128,7 @@ def env_for(home, slug):
     s = load(home, slug)
     return {"RR_FIRM_SLUG": slug, "RR_FIRM_NAME": s["firm_name"], "RR_DATABASE_URL": s["db_url"]["app"],
             "RR_STORAGE_DIR": str(d / "objects"), "RR_SECRET_FILE": str(d / "session.key"),
-            "RR_KILL_FILE": str(d / "KILL"), "RR_COOKIE_SECURE": "0"}
+            "RR_KILL_FILE": str(d / "KILL"), "RR_COOKIE_SECURE": "0", "RR_LOCAL_FACTORS": "1"}
 
 
 def start(a):

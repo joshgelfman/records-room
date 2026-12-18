@@ -2,6 +2,7 @@
 {% block title %}{{ r.official_ref }}{% endblock %}
 {% block bodyclass %}wide{% endblock %}
 {% block main %}
+{% if demo %}<p class="demo">Demo data. This binder was published by a demo script, not reviewed and approved by Records Room.</p>{% endif %}
 <p class="crumb"><a href="/matters">Binders</a> › <a href="/matters/{{ r.matter_id }}">{{ r.matter_name }}</a></p>
 <div class="split">
 <article class="card">
@@ -31,8 +32,8 @@
   <section class="custody">
     <h2>Custody</h2>
     <p>SHA-256 <code>{{ r.sha256 }}</code><br>MD5 <code>{{ r.md5 }}</code></p>
-    <p>Retrieved {{ r.retrieved_at.strftime('%b %-d, %Y') }} by {{ r.method }}{% if r.source_url %} from the official source{% endif %}.
-    {% if card.how_it_was_read %}Read by {{ card.how_it_was_read.reader }} on {{ card.how_it_was_read.date }}; card version {{ r.card_version_no }} approved {{ r.card_approved_at.strftime('%b %-d, %Y') if r.card_approved_at }}.{% endif %}</p>
+    <p>Retrieved {{ r.retrieved_at.strftime('%b %-d, %Y') }} by {{ r.method }}{% if r.source_url %} from {{ r.source_url }}{% endif %}.
+    {% if card.how_it_was_read %}Read by {{ card.how_it_was_read.reader }} on {{ card.how_it_was_read.date }}; card version {{ r.card_version_no }}{% if demo %}, not reviewed (demo){% else %} approved {{ r.card_approved_at.strftime('%b %-d, %Y') if r.card_approved_at }}{% endif %}.{% endif %}</p>
     {% if has_original %}
       <button class="dl" data-record="{{ r.id }}">Download the original (byte-exact PDF)</button>
       <p class="fine">Pages on the right are reading copies. The download is the file exactly as retrieved, checked against the hash above before it leaves.</p>

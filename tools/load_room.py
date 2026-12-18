@@ -2,9 +2,10 @@
 rr_publisher role, so it cannot publish, approve, or touch the access log.
 
     python3 tools/load_room.py --home ~/rr-stacks --slug bobs-development \
-        --room room.json --cards portal_cards/ --pages pages/ --ocr ocr/ [--originals originals/]
+        --room room.json --cards portal_cards/ --pages pages/ --ocr ocr/ --source '...' --method '...' [--originals originals/]
 
-room.json   the binder's record list (records = carded, set_aside = found and set aside with a reason)
+room.json   the binder's record list (records = carded, set_aside = found and set aside with a reason).
+            A record's own source / method / retrieved_at win over --source / --method / the room's date.
 cards/      one portal card JSON per carded record (R-xxxx.json)
 pages/      R-xxxx/pNN.jpg reading copies (derived; never offered as the record)
 ocr/        R-xxxx/pNN.txt page text for search and for card check 1
@@ -38,6 +39,8 @@ def main():
     for k in ("home", "slug", "room", "cards", "pages", "ocr"):
         ap.add_argument("--" + k, required=True)
     ap.add_argument("--originals")
+    ap.add_argument("--source", required=True, help="where the records came from, e.g. the county's official records site")
+    ap.add_argument("--method", required=True, help="how they were retrieved, e.g. 'official records download'")
     ap.add_argument("--matter-name")
     a = ap.parse_args()
 
@@ -46,7 +49,9 @@ def main():
     room = json.loads(pathlib.Path(a.room).read_text())
     cards_dir, pages_dir, ocr_dir = map(pathlib.Path, (a.cards, a.pages, a.ocr))
     originals = originals_by_sha(a.originals)
-    retrieved = dt.datetime.strptime(room.get("retrieved", "December 5, 2026"), "%B %d, %Y").replace(tzinfo=dt.timezone.utc)
+    if not room.get("retrieved"):
+        sys.exit("room.json must say when the records were retrieved")
+    retrieved = dt.datetime.strptime(room["retrieved"], "%B %d, %Y").replace(tzinfo=dt.timezone.utc)
 
     stats = {"carded": 0, "aside": 0, "pages": 0, "ocr_pages": 0, "originals": 0, "checks_ok": 0, "checks_failed": []}
     with psycopg.connect(s["db_url"]["publisher"], autocommit=False) as c:
@@ -69,7 +74,7 @@ def main():
                                  source_url, retrieved_at, method, bucket_object, generation, coverage, excuse)
                                values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
                             (mid, r["ref"], title, kind, r.get("date"), r["pages"], r["sha256"], r["md5"], nbytes,
-                             "Broward County Clerk of Courts, Official Records", retrieved, "official records download",
+                             r.get("source", a.source), r.get("retrieved_at", retrieved), r.get("method", a.method),
                              obj, gen, coverage, excuse)).fetchone()[0]
             texts = {}
             for img in sorted((pages_dir / r["id"]).glob("p*.jpg")):

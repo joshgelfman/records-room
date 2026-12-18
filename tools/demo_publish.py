@@ -40,8 +40,6 @@ def main():
         if c.execute("select firm_slug from stack_identity").fetchone()[0] != a.slug:
             sys.exit("stack identity mismatch")
         for (mid,) in c.execute("select id from matter where status = 'review'").fetchall():
-            c.execute("update card_version cv set approved_by = %s, approved_at = now() from record r "
-                      "where r.current_card_version = cv.id and r.matter_id = %s and cv.approved_at is null", (SEED, mid))
             h = c.execute("select matter_contents_hash(%s)", (mid,)).fetchone()[0]
             n = c.execute("select count(*) from record where matter_id = %s and coverage = 'carded'", (mid,)).fetchone()[0]
             need = min(n, max(5, math.ceil(n * 0.10)))
