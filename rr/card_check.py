@@ -26,19 +26,31 @@ class Result:
         self.detail.append(f"{code}: {why}")
 
 
+def image_confirmed(item: dict) -> bool:
+    """True when a named person read this quote on the page image, on a stated date."""
+    seen = item.get("read_from_image") or {}
+    return bool(seen.get("by")) and bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(seen.get("on") or "")))
+
+
 def run(card: dict, pages: dict) -> Result:
     """card: the card JSON. pages: {page_number: page text} for the record the card describes."""
     r = Result()
     squashed = {int(k): _squash(v) for k, v in pages.items()}
 
-    # 1. Every quote is on the page it cites.
+    # 1. Every quote is on the page it cites. Scan text can misread a page, so a person may confirm a quote
+    #    against the page image instead ("read_from_image": {"by": ..., "on": "YYYY-MM-DD"}).
+    # 1b. A quote with a number in it must be confirmed against the page image even when the scan text agrees:
+    #     scan text can misread a digit the same way the card did (Wawa R-0290, "200" for "260", 2026-12-19).
     for item in card.get("what_it_does") or []:
         page, quote = item.get("page"), item.get("quote")
         if not quote or page is None:
             r.fail("quote_missing", f"{item.get('text')!r} has no page or quote")
             continue
-        if _squash(quote) not in squashed.get(int(page), ""):
+        seen = image_confirmed(item)
+        if _squash(quote) not in squashed.get(int(page), "") and not seen:
             r.fail("quote_not_on_page", f"{quote!r} not found on p. {page}")
+        if re.search(r"[0-9]", quote) and not seen:
+            r.fail("number_not_read_on_image", f"{quote!r} has a number and no one has read it on the p. {page} image")
 
     # 2. The land is stated: covers the subject parcel yes/no/partly, with a basis.
     land = card.get("what_land") or {}

@@ -2,7 +2,8 @@
 import pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-FILES = [p for p in ROOT.rglob("*") if p.is_file() and ".git" not in p.parts and "__pycache__" not in p.parts]
+SKIP = {".git", "__pycache__", ".venv", ".pytest_cache"}   # .venv: installed packages, gitignored, not ours
+FILES = [p for p in ROOT.rglob("*") if p.is_file() and not SKIP & set(p.relative_to(ROOT).parts)]
 
 
 def test_no_employer_name_anywhere():

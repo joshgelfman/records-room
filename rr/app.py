@@ -21,7 +21,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from markupsafe import Markup
+from markupsafe import Markup, escape
 from psycopg.rows import dict_row
 
 from .config import Settings
@@ -302,8 +302,29 @@ def matters(request: Request):
     return page(request, "matters.html", person=p, matters=rows)
 
 
+TABS = [("upfront", "Upfront"), ("risks", "Key Risks"), ("uses", "Use Options"), ("needed", "Still needed"),
+        ("checks", "Site Checks"), ("studies", "Maps & Studies"), ("history", "History"), ("sources", "Sources")]
+_CITE = re.compile(r"\{([A-Z]-[0-9]{2,4})\}")
+
+
+def render_body(body, refs):
+    """Section text -> safe HTML. Escapes everything first; then blank lines = paragraphs, "- " = bullets,
+    {R-0010} = a link to that record (only refs of this matter; the database refuses any other)."""
+    def cites(t):
+        return _CITE.sub(lambda m: (f'<a class="cite" href="/records/{refs[m.group(1)]}">{m.group(1)}</a>'
+                                    if m.group(1) in refs else m.group(1)), t)
+    out = []
+    for block in str(escape(body)).split("\n\n"):
+        lines = [ln for ln in block.split("\n") if ln.strip()]
+        if lines and all(ln.startswith("- ") for ln in lines):
+            out.append("<ul>" + "".join(f"<li>{cites(ln[2:])}</li>" for ln in lines) + "</ul>")
+        elif lines:
+            out.append("<p>" + cites(" ".join(lines)) + "</p>")
+    return Markup("".join(out))
+
+
 @app.get("/matters/{mid}", response_class=HTMLResponse)
-def matter(request: Request, mid: str):
+def matter(request: Request, mid: str, tab: str = "upfront"):
     p = person_from(request)
     mid = as_uuid(mid)
     with db() as c:
@@ -311,16 +332,31 @@ def matter(request: Request, mid: str):
         if not m:
             raise Gone()
         recs = c.execute("""select r.id, r.official_ref, r.title, r.kind, r.recorded_date, r.pages, r.coverage, r.excuse,
+                                   r.binder_ref, r.tab,
                                    cv.card->>'one_line' as one_line, cv.card->>'id' as local_id,
                                    cv.card->'where_it_stands'->>'status' as status
                             from record r left join card_version cv on cv.id = r.current_card_version
                             where r.matter_id = %s
                             order by (r.coverage = 'carded') desc, r.recorded_date nulls last, r.official_ref""",
                          (mid,)).fetchall()
+        sections = c.execute("select tab, position, heading, body from binder_section where matter_id = %s order by tab, position",
+                             (mid,)).fetchall()
         log(c, p["id"], "view_card", f"matter:{mid}", request)
     carded = [r for r in recs if r["coverage"] == "carded"]
     aside = [r for r in recs if r["coverage"] != "carded"]
-    return page(request, "matter.html", person=p, m=m, carded=carded, aside=aside, demo=m["published_by"] == DEMO_SEED)
+    demo = m["published_by"] == DEMO_SEED
+    if not sections:   # binders loaded before the tabbed template: one ledger
+        return page(request, "matter.html", person=p, m=m, carded=carded, aside=aside, demo=demo)
+    tab = tab if tab in dict(TABS) else "upfront"
+    refs = {r["binder_ref"]: r["id"] for r in recs if r["binder_ref"]}
+    counts = {t: sum(1 for r in carded if r["tab"] == t) for t, _ in TABS}      # records behind each tab
+    counts["sources"] += len(aside)
+    has = {t: counts[t] or any(s["tab"] == t for s in sections) for t, _ in TABS}
+    here = [{"heading": s["heading"], "html": render_body(s["body"], refs)} for s in sections if s["tab"] == tab]
+    behind = [r for r in carded if r["tab"] == tab]
+    return page(request, "binder.html", person=p, m=m, tabs=TABS, tab=tab, tabname=dict(TABS)[tab], counts=counts, has=has,
+                sections=here, behind=behind, aside=aside if tab == "sources" else [], n_carded=len(carded),
+                n_aside=len(aside), demo=demo)
 
 
 def _link(kind, rid, n, gen, pid):

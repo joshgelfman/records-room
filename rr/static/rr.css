@@ -40,7 +40,7 @@ input { font:inherit; padding:10px 12px; border:1px solid var(--rule); border-ra
 dl dt { font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--brass); margin-top:14px; }
 dl dd { margin:4px 0 0; } dd ul { margin:4px 0; padding-left:18px; }
 q { display:block; color:var(--muted); font-style:italic; font-size:14px; }
-.cite { font-size:13px; border:1px solid var(--rule); border-radius:3px; padding:0 5px; text-decoration:none; }
+.cite { white-space:nowrap; font-size:13px; border:1px solid var(--rule); border-radius:3px; padding:0 5px; text-decoration:none; }
 .tag { display:inline-block; font-size:12px; background:#efe6d2; border-radius:3px; padding:1px 6px; margin:4px 0; }
 .basis { display:block; color:var(--muted); font-size:14px; }
 .custody { margin-top:20px; border-top:1px solid var(--rule); padding-top:10px; font-size:14px; }
@@ -57,3 +57,19 @@ button.warn { background:none; border:1px solid var(--warn); color:var(--warn); 
 .empty { color:var(--muted); }
 @media (max-width: 900px) { .split { grid-template-columns:1fr; } .card { position:static; max-height:none; } }
 .demo { background:#fbe9c6; border:1px solid var(--brass); color:#5a4310; padding:8px 14px; border-radius:4px; font-size:14px; }
+/* Binder, current template (house style 2026-12-15): findings first, records behind tabs */
+.binder { display:grid; grid-template-columns:1fr 210px; gap:0; margin-top:18px; align-items:start; }
+.binder .leaf { grid-column:1; grid-row:1; background:var(--card); border:1px solid var(--rule); border-radius:6px 0 6px 6px; padding:28px 34px 34px; min-height:520px; box-shadow:0 8px 24px rgba(40,30,10,.06); }
+.binder .tabs { grid-column:2; grid-row:1; display:flex; flex-direction:column; align-items:stretch; gap:4px; padding-top:18px; }
+.tab { display:flex; align-items:center; gap:10px; padding:9px 12px; background:#ebe2cf; border:1px solid var(--rule); border-left:0; border-radius:0 6px 6px 0; text-decoration:none; color:var(--ink); font-size:15px; }
+.tab.on { background:var(--card); font-weight:600; margin-left:-1px; box-shadow:4px 4px 10px rgba(40,30,10,.06); }
+.tab.none { color:var(--muted); }
+.tab .chip { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:#24506e; color:#fff; font-size:12px; font-family:Helvetica,Arial,sans-serif; }
+.tab.none .chip { background:#9aa7ad; }
+.tab .tc { margin-left:auto; font-size:12px; color:var(--muted); }
+.kicker { font:12px Helvetica,Arial,sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#24506e; margin:0 0 6px; }
+.leaf h2 { font-size:21px; margin:22px 0 6px; color:#1d3a50; }
+.leaf h2:first-of-type { margin-top:4px; }
+.finding p, .finding li { font-size:16px; } .finding ul { padding-left:20px; } .finding li { margin:5px 0; }
+.leaf h3.behind { font:12px Helvetica,Arial,sans-serif; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:30px 0 0; border-top:1px solid var(--rule); padding-top:16px; }
+@media (max-width: 900px) { .binder { grid-template-columns:1fr; } .binder .tabs { grid-row:1; grid-column:1; flex-direction:row; flex-wrap:wrap; padding:0 0 8px; } .binder .leaf { grid-row:2; } .tab { border:1px solid var(--rule); border-radius:6px; } }

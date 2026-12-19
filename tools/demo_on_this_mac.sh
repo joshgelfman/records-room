@@ -7,7 +7,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DATA=${1:?path to wawa-demo-data.tgz}
 # Postgres refuses to start without a locale when the shell has none (seen on the mini).
-export LC_ALL=${LC_ALL:-en_US.UTF-8} LANG=${LANG:-en_US.UTF-8}
+if [ -z "${LC_ALL:-}" ]; then
+  if locale -a 2>/dev/null | grep -qi '^en_US\.utf-\?8$'; then export LC_ALL=en_US.UTF-8; else export LC_ALL=C.UTF-8; fi
+fi
+export LANG=${LANG:-$LC_ALL}
 # The room holds passwords and authenticator seeds, so it lives outside every git folder.
 if [ -z "${RR_HOME:-}" ]; then
   if [ -d /Volumes/JG-Fast/data ]; then H=/Volumes/JG-Fast/data/records-room/stacks; else H=$HOME/.records-room/stacks; fi
@@ -24,10 +27,13 @@ PY=.venv/bin/python
 
 if [ ! -f "$H/$SLUG/secrets.json" ]; then
   WORK=$(mktemp -d); tar xzf "$DATA" -C "$WORK"
-  $PY tools/local_stack.py create --home "$H" --slug $SLUG --name "Bob's Development Service" --port 55511 \
+  $PY tools/local_stack.py create --home "$H" --slug $SLUG --name "Bob's Development Service" --port "${RR_DB_PORT:-55511}" \
      --person bob@bobsdev.test:firm_admin --person guest@bobsdev.test:viewer >/dev/null
+  $PY demo/wawa_binder.py > "$WORK/binder.json"     # current template: findings up front, records behind tabs
+  EXTRA=(); [ -n "${RR_ORIGINALS:-}" ] && EXTRA=(--originals "$RR_ORIGINALS")   # folder of the original PDFs, if on this Mac
   $PY tools/load_room.py --home "$H" --slug $SLUG --room "$WORK/wawa/room.json" --cards "$WORK/wawa/cards" \
      --pages "$WORK/wawa/pages" --ocr "$WORK/wawa/ocr" --matter-name "Wawa, 7140 Pines Boulevard" \
+     --binder "$WORK/binder.json" ${EXTRA[@]+"${EXTRA[@]}"} \
      --source "Broward County Clerk of Courts, Official Records" --method "official records download" >/dev/null
   $PY tools/demo_publish.py --home "$H" --slug $SLUG
   rm -rf "$WORK"
@@ -40,5 +46,5 @@ for email, p in s["people"].items():
     print(f"scan {out} with your authenticator app to sign in as {email}")
 PYEOF
 fi
-$PY tools/local_stack.py start --home "$H" --slug $SLUG --web-port 8511
-echo "Open http://127.0.0.1:8511 and sign in as bob@bobsdev.test with the code from your authenticator app."
+$PY tools/local_stack.py start --home "$H" --slug $SLUG --web-port "${RR_WEB_PORT:-8511}"
+echo "Open http://127.0.0.1:${RR_WEB_PORT:-8511} and sign in as bob@bobsdev.test with the code from your authenticator app."

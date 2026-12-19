@@ -42,3 +42,22 @@ def test_outside_fact_without_source_fails():
 def test_land_must_be_stated():
     bad = {**GOOD, "what_land": {"covers_subject_parcel": "maybe"}}
     assert "land_not_stated" in card_check.run(bad, PAGES).failures
+
+
+def test_number_must_be_read_on_the_image_even_when_scan_text_agrees():
+    # Wawa R-0290 (2026-12-19): the card said "200" and the scan text also said "200"; the page says "260".
+    pages = {1: "b. Address 200 W Baltimore Pike"}
+    card = GOOD | {"what_it_does": [{"text": "Address", "page": 1, "quote": "Address 200 W Baltimore Pike"}]}
+    assert "number_not_read_on_image" in card_check.run(card, pages).failures
+    seen = {"by": "Records Room reviewer", "on": "2026-12-19"}
+    card["what_it_does"][0]["read_from_image"] = seen
+    assert card_check.run(card, pages).ok
+
+
+def test_quote_the_scan_text_misread_passes_only_with_a_named_dated_image_read():
+    pages = {1: "b. Address 2G0 W Baltimore Pike"}
+    item = {"text": "Address", "page": 1, "quote": "Address 260 W Baltimore Pike"}
+    assert "quote_not_on_page" in card_check.run(GOOD | {"what_it_does": [item]}, pages).failures
+    for seen in ({"by": "x"}, {"on": "2026-12-19"}, {"by": "x", "on": "yesterday"}):
+        assert not card_check.run(GOOD | {"what_it_does": [item | {"read_from_image": seen}]}, pages).ok
+    assert card_check.run(GOOD | {"what_it_does": [item | {"read_from_image": {"by": "x", "on": "2026-12-19"}}]}, pages).ok

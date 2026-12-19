@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ tabname }} · {{ m.name }}{% endblock %}
+{% block main %}
+{% if demo %}<p class="demo">Demo data. This binder was published by a demo script, not reviewed and approved by Records Room.</p>{% endif %}
+<p class="crumb"><a href="/matters">Binders</a></p>
+<h1>{{ m.name }}</h1>
+<p class="sub">{{ m.address or '' }}{% if m.parcel_ids %} · Parcel {{ m.parcel_ids|join(', ') }}{% endif %}</p>
+<p class="count">{{ n_carded }} records carded, {{ n_aside }} set aside with a reason. Every record found is filed in this binder.</p>
+<div class="binder">
+  <nav class="tabs" aria-label="Binder tabs">
+    {% for t, name in tabs %}
+    <a href="?tab={{ t }}" class="tab{% if t == tab %} on{% endif %}{% if not has[t] %} none{% endif %}"{% if t == tab %} aria-current="page"{% endif %}>
+      <span class="chip">{{ loop.index }}</span><span class="tn">{{ name }}</span>{% if counts[t] %}<span class="tc" title="records behind this tab">{{ counts[t] }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+  <section class="leaf">
+    <p class="kicker">Tab {{ (tabs|map('first')|list).index(tab) + 1 }} · {{ tabname }}</p>
+    {% for s in sections %}
+      <h2>{{ s.heading }}</h2>
+      <div class="finding">{{ s.html }}</div>
+    {% endfor %}
+    {% if behind %}
+      <h3 class="behind">Behind this tab</h3>
+      <table class="ledger">
+      <thead><tr><th>Card</th><th>Recorded</th><th>What it is</th><th>Pages</th></tr></thead>
+      <tbody>
+      {% for r in behind %}
+      <tr><td><a href="/records/{{ r.id }}">{{ r.binder_ref or r.official_ref }}</a></td><td>{{ r.recorded_date or '' }}</td>
+      <td><a href="/records/{{ r.id }}"><b>{{ r.title }}</b></a><br><span class="one">{{ r.official_ref }} · {{ r.one_line or '' }}</span></td><td class="num">{{ r.pages }}</td></tr>
+      {% endfor %}
+      </tbody></table>
+    {% endif %}
+    {% if aside %}
+      <h3 class="behind">Found and set aside, with the reason</h3>
+      <table class="ledger small"><tbody>
+      {% for r in aside %}
+      <tr><td><a href="/records/{{ r.id }}">{{ r.binder_ref or r.official_ref }}</a></td><td>{{ r.recorded_date or '' }}</td><td>{{ r.title }}<br><span class="one">{{ r.official_ref }} · {{ r.excuse }}</span></td><td class="num">{{ r.pages }}</td></tr>
+      {% endfor %}
+      </tbody></table>
+    {% endif %}
+    {% if not sections and not behind and not aside %}<p class="empty">Nothing is filed behind this tab.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

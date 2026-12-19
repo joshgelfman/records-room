@@ -10,11 +10,15 @@ cards/      one portal card JSON per carded record (R-xxxx.json)
 pages/      R-xxxx/pNN.jpg reading copies (derived; never offered as the record)
 ocr/        R-xxxx/pNN.txt page text for search and for card check 1
 originals/  optional: original PDFs, any names; matched to records by sha256, stored only if md5 also matches
+binder.json optional (--binder): the current binder template. {"tabs": {"R-0010": "checks", ...},
+            "sections": [{"tab": "upfront", "heading": "...", "body": "... {R-0010} ..."}, ...]}.
+            Carded records go behind their tab; set-aside records go behind Sources.
 """
 import argparse
 import datetime as dt
 import hashlib
 import json
+import re
 import pathlib
 import sys
 
@@ -42,6 +46,7 @@ def main():
     ap.add_argument("--source", required=True, help="where the records came from, e.g. the county's official records site")
     ap.add_argument("--method", required=True, help="how they were retrieved, e.g. 'official records download'")
     ap.add_argument("--matter-name")
+    ap.add_argument("--binder", help="binder.json: tabs for records and the written findings")
     a = ap.parse_args()
 
     s = load(a.home, a.slug)
@@ -49,6 +54,11 @@ def main():
     room = json.loads(pathlib.Path(a.room).read_text())
     cards_dir, pages_dir, ocr_dir = map(pathlib.Path, (a.cards, a.pages, a.ocr))
     originals = originals_by_sha(a.originals)
+    binder = json.loads(pathlib.Path(a.binder).read_text()) if a.binder else {"tabs": {}, "sections": []}
+    tabs = binder.get("tabs", {})
+    missing = [r["id"] for r in room["records"] if a.binder and r["id"] not in tabs]
+    if missing:
+        sys.exit(f"binder.json gives no tab for carded records: {', '.join(missing)}")
     if not room.get("retrieved"):
         sys.exit("room.json must say when the records were retrieved")
     retrieved = dt.datetime.strptime(room["retrieved"], "%B %d, %Y").replace(tzinfo=dt.timezone.utc)
@@ -61,7 +71,7 @@ def main():
         mid = c.execute("insert into matter (name, address, parcel_ids, status) values (%s, %s, %s, 'draft') returning id",
                         (a.matter_name or room["site"], room.get("place"), [folio] if folio else [])).fetchone()[0]
 
-        def add_record(r, coverage, title, kind, excuse=None):
+        def add_record(r, coverage, title, kind, excuse=None, tab=None):
             orig = originals.get(r["sha256"])
             gen, nbytes = 0, None
             obj = f"originals/{r['sha256']}.pdf"
@@ -71,11 +81,11 @@ def main():
                 nbytes = len(data)
                 stats["originals"] += 1
             rid = c.execute("""insert into record (matter_id, official_ref, title, kind, recorded_date, pages, sha256, md5, bytes,
-                                 source_url, retrieved_at, method, bucket_object, generation, coverage, excuse)
-                               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
+                                 source_url, retrieved_at, method, bucket_object, generation, coverage, excuse, binder_ref, tab)
+                               values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
                             (mid, r["ref"], title, kind, r.get("date"), r["pages"], r["sha256"], r["md5"], nbytes,
                              r.get("source", a.source), r.get("retrieved_at", retrieved), r.get("method", a.method),
-                             obj, gen, coverage, excuse)).fetchone()[0]
+                             obj, gen, coverage, excuse, r["id"], tab)).fetchone()[0]
             texts = {}
             for img in sorted((pages_dir / r["id"]).glob("p*.jpg")):
                 n = int(img.stem[1:])
@@ -95,7 +105,7 @@ def main():
 
         for r in room["records"]:
             card = json.loads((cards_dir / f"{r['id']}.json").read_text())
-            rid, texts = add_record(r, "carded", card["title"], r.get("kind"))
+            rid, texts = add_record(r, "carded", card["title"], r.get("kind"), tab=tabs.get(r["id"]))
             res = card_check.run(card, texts)
             # Quotes read from the page image (not the OCR text layer) can't be confirmed by script; flag, don't drop.
             checks = {"ok": res.ok, "failures": res.failures, "detail": res.detail, "text_source": "tesseract OCR of reading copies"}
@@ -109,15 +119,24 @@ def main():
                 n = int(d.get("page") or 0)
                 if n > 0:
                     c.execute("insert into citation (card_version_id, page, quote, verified) values (%s,%s,%s,%s)",
-                              (cv, n, d.get("quote", ""), card_check._squash(d.get("quote", "")) in card_check._squash(texts.get(n, ""))))
+                              (cv, n, d.get("quote", ""), card_check.image_confirmed(d) or (
+                                  card_check._squash(d.get("quote", "")) in card_check._squash(texts.get(n, ""))
+                                  and not re.search(r"[0-9]", d.get("quote", "")))))
             c.execute("update record set current_card_version = %s where id = %s", (cv, rid))
             stats["carded"] += 1
 
         for r in room.get("set_aside", []):
             title = f"{r.get('kind') or 'Record'}: {r.get('parties', '')}".strip(": ")
-            add_record(r, "excused", title, r.get("kind"), excuse=r.get("why") or r.get("note") or "set aside")
+            add_record(r, "excused", title, r.get("kind"), excuse=r.get("why") or r.get("note") or "set aside",
+                       tab="sources" if a.binder else None)
             stats["aside"] += 1
 
+        pos = {}
+        for sec in binder.get("sections", []):
+            n = pos[sec["tab"]] = pos.get(sec["tab"], -1) + 1
+            c.execute("insert into binder_section (matter_id, tab, position, heading, body) values (%s,%s,%s,%s,%s)",
+                      (mid, sec["tab"], n, sec["heading"], sec["body"]))
+        stats["sections"] = sum(pos.values()) + len(pos)
         c.execute("update matter set status = 'review' where id = %s", (mid,))
         c.commit()
     stats["matter_id"] = str(mid)
