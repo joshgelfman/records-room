@@ -21,7 +21,7 @@ def sec(tab, heading, body):
     S.append({'tab': tab, 'heading': heading, 'body': body.strip()})
 
 sec('upfront', 'The site in one paragraph', """
-Wawa Florida, LLC owns Parcel B of the Pines and 72nd plat, a 73,941 sq ft corner pad at Pines Boulevard and SW 72nd Avenue in Pembroke Pines. It bought the pad on Nov. 12, 2024 from BP-Pines, the developer, at an implied $5.2 million {R-0017}. BP-Pines had bought it from Trinity Lutheran Church 22 months earlier at an implied $4.1 million {R-0004}. The church keeps Parcel A next door, and the two parcels share a driveway under a recorded operating agreement {R-0014}. A new Wawa store and fuel station went under construction in late 2025 {R-0296}.""")
+Wawa Florida, LLC owns Parcel B of the Pines and 72nd plat, a 73,941 sq ft corner pad at Pines Boulevard and SW 72nd Avenue in Pembroke Pines {R-0013}. It bought the pad on Nov. 12, 2024 from BP-Pines, the developer, at an implied $5.2 million {R-0017}. BP-Pines had bought it from Trinity Lutheran Church 22 months earlier at an implied $4.1 million {R-0004}. The church keeps Parcel A next door, and the two parcels share a driveway under a recorded operating agreement {R-0014}. A new Wawa store and fuel station went under construction in late 2025 {R-0296}.""")
 sec('upfront', 'What matters most', """
 - The plat caps Parcel B at one convenience store with 16 fueling positions and fixes right-in/right-out driveways on both streets. Anything more needs a county plat note amendment {R-0013}.
 - The operating agreement with the church controls the driveway, curb cuts, signs, utilities and uses on both parcels, and binds Wawa as owner {R-0014}.
@@ -68,7 +68,7 @@ sec('checks', 'Site checks from the record', """
 sec('studies', 'Maps and studies', """
 The recorded plat is the site map of record: two sheets with the parcels, road dedications, access lines and the bus shelter easement {R-0013}. No survey, environmental report or traffic study was found in the public record.""")
 sec('history', 'How the site got here', """
-- 1964 to 2022: church land. Old church mortgages and a 2010 payroll tax lien were all released {R-0037} {R-0040} {R-0041} {R-0045}.
+- 1964 to 2022: church land {R-0023} {R-0024}. Old church mortgages and a 2010 payroll tax lien were all released {R-0037} {R-0040} {R-0041} {R-0045}.
 - 2022: the title was moved from the dissolved church corporation to the current one by trustee deed {R-0024} {R-0025}.
 - Jan. 2023: the church sold the pad to BP-Pines, which borrowed $5 million from Valley National Bank {R-0004} {R-0006}.
 - Oct. 2024: the plat and the operating agreement were recorded {R-0013} {R-0014}.
