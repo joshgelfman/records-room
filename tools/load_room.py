@@ -131,7 +131,7 @@ def main():
         for r in room.get("set_aside", []):
             title = f"{r.get('kind') or 'Record'}: {r.get('parties', '')}".strip(": ")
             add_record(r, "excused", title, r.get("kind"), excuse=r.get("why") or r.get("note") or "set aside",
-                       tab="sources" if a.binder else None)
+                       tab=(r.get("tab") or "sources") if a.binder else None)
             stats["aside"] += 1
 
         pos = {}
