@@ -349,8 +349,9 @@ def matter(request: Request, mid: str, tab: str = "upfront"):
         return page(request, "matter.html", person=p, m=m, carded=carded, aside=aside, demo=demo)
     tab = tab if tab in dict(TABS) else "upfront"
     refs = {r["binder_ref"]: r["id"] for r in recs if r["binder_ref"]}
-    counts = {t: sum(1 for r in carded if r["tab"] == t) for t, _ in TABS}      # records behind each tab
-    counts["sources"] += len(aside)
+    for r in aside:      # set-aside records sit behind the tab the publisher gave them (Sources if none)
+        r["tab"] = r["tab"] if r["tab"] in dict(TABS) else "sources"
+    counts = {t: sum(1 for r in recs if r["tab"] == t) for t, _ in TABS}        # records behind each tab
     has = {t: counts[t] or any(s["tab"] == t for s in sections) for t, _ in TABS}
     order = {t: i for i, (t, _) in enumerate(TABS)}
     figno = {s["id"]: n for n, s in enumerate(sorted((s for s in sections if s["fig_object"]),
@@ -361,7 +362,7 @@ def matter(request: Request, mid: str, tab: str = "upfront"):
             for s in sections if s["tab"] == tab]
     behind = [r for r in carded if r["tab"] == tab]
     return page(request, "binder.html", person=p, m=m, tabs=TABS, tab=tab, tabname=dict(TABS)[tab], counts=counts, has=has,
-                sections=here, behind=behind, aside=aside if tab == "sources" else [], n_carded=len(carded),
+                sections=here, behind=behind, aside=[r for r in aside if r["tab"] == tab], n_carded=len(carded),
                 n_aside=len(aside), demo=demo)
 
 
