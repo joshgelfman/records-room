@@ -73,3 +73,7 @@ button.warn { background:none; border:1px solid var(--warn); color:var(--warn); 
 .finding p, .finding li { font-size:16px; } .finding ul { padding-left:20px; } .finding li { margin:5px 0; }
 .leaf h3.behind { font:12px Helvetica,Arial,sans-serif; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:30px 0 0; border-top:1px solid var(--rule); padding-top:16px; }
 @media (max-width: 900px) { .binder { grid-template-columns:1fr; } .binder .tabs { grid-row:1; grid-column:1; flex-direction:row; flex-wrap:wrap; padding:0 0 8px; } .binder .leaf { grid-row:2; } .tab { border:1px solid var(--rule); border-radius:6px; } }
+.map { margin:26px 0 30px; } .map .kicker { margin-bottom:2px; } .map h2 { margin-top:0; }
+.map .subhead { color:var(--muted); margin:0 0 10px; font-size:15px; }
+.map img { width:100%; display:block; border:1px solid var(--rule); background:#fff; }
+.map figcaption { font-size:12px; color:var(--muted); margin-top:6px; }

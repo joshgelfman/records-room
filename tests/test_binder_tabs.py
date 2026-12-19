@@ -56,3 +56,22 @@ def test_render_body_escapes_and_links_only_known_refs():
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert '<a class="cite" href="/records/abc">R-0010</a>' in html and "R-0011" in html and "/records/R-0011" not in html
     assert "<ul><li>one" in html
+
+
+def test_figure_needs_title_subhead_and_source_and_is_hashed(fresh_db):
+    m = _binder(fresh_db)
+    ins = ("insert into binder_section (matter_id, tab, position, heading, body, fig_object, fig_generation, fig_sha256, "
+           "fig_subhead, fig_source) values (%s, 'upfront', 7, 'Site and access', 'Two driveways.', 'figures/a.jpg', 1, %s, %s, %s)")
+    sha = "a" * 64
+    for sub, src in ((None, "Broward County"), ("", "Broward County"), ("2025 aerial", None)):
+        with pytest.raises(psycopg.Error):
+            q(fresh_db("rr_publisher"), ins, (m, sha, sub, src))
+    h = q(fresh_db(), "select matter_contents_hash(%s)", (m,))[0][0]
+    q(fresh_db("rr_publisher"), ins, (m, sha, "2025 aerial with the parcel outlined", "Broward County Property Appraiser"))
+    assert q(fresh_db(), "select matter_contents_hash(%s)", (m,))[0][0] != h
+
+
+def test_review_tab_exists(fresh_db):
+    m = _binder(fresh_db)
+    q(fresh_db("rr_publisher"), "insert into binder_section (matter_id, tab, position, heading, body) "
+                                "values (%s, 'review', 0, 'Verdict', 'Checked {R-00}.')", (m,))

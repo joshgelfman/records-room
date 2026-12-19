@@ -11,7 +11,10 @@ pages/      R-xxxx/pNN.jpg reading copies (derived; never offered as the record)
 ocr/        R-xxxx/pNN.txt page text for search and for card check 1
 originals/  optional: original PDFs, any names; matched to records by sha256, stored only if md5 also matches
 binder.json optional (--binder): the current binder template. {"tabs": {"R-0010": "checks", ...},
-            "sections": [{"tab": "upfront", "heading": "...", "body": "... {R-0010} ..."}, ...]}.
+            "sections": [{"tab": "upfront", "heading": "...", "body": "... {R-0010} ...",
+                          "figure": {"path": "maps/01.jpg", "subhead": "...", "source": "..."}}, ...]}.
+            A figure path is relative to binder.json. Tabs: review, upfront, risks, uses, needed, checks, studies,
+            history, sources.
             Carded records go behind their tab; set-aside records go behind Sources.
 """
 import argparse
@@ -134,8 +137,19 @@ def main():
         pos = {}
         for sec in binder.get("sections", []):
             n = pos[sec["tab"]] = pos.get(sec["tab"], -1) + 1
-            c.execute("insert into binder_section (matter_id, tab, position, heading, body) values (%s,%s,%s,%s,%s)",
-                      (mid, sec["tab"], n, sec["heading"], sec["body"]))
+            fig = sec.get("figure")
+            if fig:   # {"path": image file, "subhead": what you're looking at, "source": source line}
+                data = (pathlib.Path(a.binder).parent / fig["path"]).read_bytes()
+                sha = hashlib.sha256(data).hexdigest()
+                key = f"figures/{sha}{pathlib.Path(fig['path']).suffix.lower()}"
+                gen = store.put(key, data)
+                fv = (key, gen, sha, fig["subhead"], fig["source"])
+                stats["figures"] = stats.get("figures", 0) + 1
+            else:
+                fv = (None,) * 5
+            c.execute("""insert into binder_section (matter_id, tab, position, heading, body,
+                           fig_object, fig_generation, fig_sha256, fig_subhead, fig_source)
+                         values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""", (mid, sec["tab"], n, sec["heading"], sec["body"], *fv))
         stats["sections"] = sum(pos.values()) + len(pos)
         c.execute("update matter set status = 'review' where id = %s", (mid,))
         c.commit()

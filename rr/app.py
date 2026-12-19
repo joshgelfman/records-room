@@ -302,7 +302,7 @@ def matters(request: Request):
     return page(request, "matters.html", person=p, matters=rows)
 
 
-TABS = [("upfront", "Upfront"), ("risks", "Key Risks"), ("uses", "Use Options"), ("needed", "Still needed"),
+TABS = [("review", "Independent review"), ("upfront", "Upfront"), ("risks", "Key Risks"), ("uses", "Use Options"), ("needed", "Still needed"),
         ("checks", "Site Checks"), ("studies", "Maps & Studies"), ("history", "History"), ("sources", "Sources")]
 _CITE = re.compile(r"\{([A-Z]-[0-9]{2,4})\}")
 
@@ -339,8 +339,8 @@ def matter(request: Request, mid: str, tab: str = "upfront"):
                             where r.matter_id = %s
                             order by (r.coverage = 'carded') desc, r.recorded_date nulls last, r.official_ref""",
                          (mid,)).fetchall()
-        sections = c.execute("select tab, position, heading, body from binder_section where matter_id = %s order by tab, position",
-                             (mid,)).fetchall()
+        sections = c.execute("""select id, tab, position, heading, body, fig_object, fig_generation, fig_subhead, fig_source
+                                from binder_section where matter_id = %s order by tab, position""", (mid,)).fetchall()
         log(c, p["id"], "view_card", f"matter:{mid}", request)
     carded = [r for r in recs if r["coverage"] == "carded"]
     aside = [r for r in recs if r["coverage"] != "carded"]
@@ -352,7 +352,13 @@ def matter(request: Request, mid: str, tab: str = "upfront"):
     counts = {t: sum(1 for r in carded if r["tab"] == t) for t, _ in TABS}      # records behind each tab
     counts["sources"] += len(aside)
     has = {t: counts[t] or any(s["tab"] == t for s in sections) for t, _ in TABS}
-    here = [{"heading": s["heading"], "html": render_body(s["body"], refs)} for s in sections if s["tab"] == tab]
+    order = {t: i for i, (t, _) in enumerate(TABS)}
+    figno = {s["id"]: n for n, s in enumerate(sorted((s for s in sections if s["fig_object"]),
+                                                      key=lambda s: (order[s["tab"]], s["position"])), 1)}
+    here = [{"heading": s["heading"], "html": render_body(s["body"], refs),
+             "fig": s["fig_object"] and {"n": figno[s["id"]], "subhead": s["fig_subhead"], "source": s["fig_source"],
+                                          "src": "/fig/" + _link("fig", str(s["id"]), 0, s["fig_generation"], p["id"])}}
+            for s in sections if s["tab"] == tab]
     behind = [r for r in carded if r["tab"] == tab]
     return page(request, "binder.html", person=p, m=m, tabs=TABS, tab=tab, tabname=dict(TABS)[tab], counts=counts, has=has,
                 sections=here, behind=behind, aside=aside if tab == "sources" else [], n_carded=len(carded),
@@ -401,6 +407,26 @@ def record(request: Request, rid: str):
     has_original = store.exists(r["bucket_object"], r["generation"])
     return page(request, "record.html", person=p, r=r, card=card, imgs=imgs, linked=linked, has_original=has_original,
                 demo=r["published_by"] == DEMO_SEED)
+
+
+@app.get("/fig/{tok}")
+def figure_image(request: Request, tok: str):
+    p = person_from(request)
+    d = _read_link(tok, "fig", p["id"])
+    with db() as c:
+        f = c.execute("select fig_object, fig_generation, fig_sha256 from binder_section where id = %s and fig_generation = %s",
+                      (d["r"], d["g"])).fetchone()
+        if not f:
+            raise Gone()
+        try:
+            data = store.get(f["fig_object"], f["fig_generation"])
+        except NotFound:
+            raise Gone()
+        if hashlib.sha256(data).hexdigest() != f["fig_sha256"]:
+            raise Gone()
+        log(c, p["id"], "view_page", f"figure:{d['r']}", request)
+    kind = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg"
+    return Response(data, media_type=kind, headers={"Cache-Control": "private, no-store", "Content-Disposition": "inline"})
 
 
 @app.get("/img/{tok}")

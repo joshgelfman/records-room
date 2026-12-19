@@ -16,8 +16,19 @@
   <section class="leaf">
     <p class="kicker">Tab {{ (tabs|map('first')|list).index(tab) + 1 }} · {{ tabname }}</p>
     {% for s in sections %}
+      {% if s.fig %}
+      <figure class="map">
+        <p class="kicker">Map {{ s.fig.n }}</p>
+        <h2>{{ s.heading }}</h2>
+        <p class="subhead">{{ s.fig.subhead }}</p>
+        <img src="{{ s.fig.src }}" alt="{{ s.heading }}: {{ s.fig.subhead }}" loading="lazy">
+        <figcaption>{{ s.fig.source }}</figcaption>
+        <div class="finding">{{ s.html }}</div>
+      </figure>
+      {% else %}
       <h2>{{ s.heading }}</h2>
       <div class="finding">{{ s.html }}</div>
+      {% endif %}
     {% endfor %}
     {% if behind %}
       <h3 class="behind">Behind this tab</h3>
