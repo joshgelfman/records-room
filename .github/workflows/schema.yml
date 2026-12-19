@@ -13,6 +13,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install pytest "psycopg[binary]"
-      - run: python -m pytest tests/test_schema.py tests/test_hygiene.py
+      - run: pip install -r requirements.txt
+      - run: python -m pytest tests/test_schema.py tests/test_hygiene.py tests/test_app_startup.py tests/test_card_checks.py tests/test_conflict_list.py
         env: {RR_TEST_ADMIN_URL: "postgresql://admin@localhost:5432/postgres"}

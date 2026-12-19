@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ m.name }}{% endblock %}
+{% block main %}
+{% if demo %}<p class="demo">Demo data. This binder was published by a demo script, not reviewed and approved by Records Room.</p>{% endif %}
+<p class="crumb"><a href="/matters">Binders</a></p>
+<h1>{{ m.name }}</h1>
+<p class="sub">{{ m.address or '' }}{% if m.parcel_ids %} · Parcel {{ m.parcel_ids|join(', ') }}{% endif %}</p>
+<p class="count">{{ carded|length }} records carded, {{ aside|length }} set aside with a reason. Every record found is listed.</p>
+<table class="ledger">
+<thead><tr><th>Recorded</th><th>Record</th><th>What it is</th><th>Pages</th></tr></thead>
+<tbody>
+{% for r in carded %}
+<tr><td>{{ r.recorded_date or '' }}</td><td><a href="/records/{{ r.id }}">{{ r.official_ref }}</a></td>
+<td><a href="/records/{{ r.id }}"><b>{{ r.title }}</b></a><br><span class="one">{{ r.one_line or '' }}</span></td><td class="num">{{ r.pages }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% if aside %}
+<details class="aside"><summary>{{ aside|length }} records set aside, and why</summary>
+<table class="ledger small"><tbody>
+{% for r in aside %}
+<tr><td>{{ r.recorded_date or '' }}</td><td><a href="/records/{{ r.id }}">{{ r.official_ref }}</a></td><td>{{ r.title }}<br><span class="one">{{ r.excuse }}</span></td><td class="num">{{ r.pages }}</td></tr>
+{% endfor %}
+</tbody></table></details>
+{% endif %}
+{% endblock %}

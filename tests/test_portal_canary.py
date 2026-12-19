@@ -31,8 +31,12 @@ def test_other_firms_ids_look_like_random_ids(stacks, session_for):
 
 def test_canary_words_never_cross(stacks, session_for):
     for a, b in [(stacks[0], stacks[1]), (stacks[1], stacks[0])]:
-        r = session_for(a).post("/search", data={"q": b["canary_word"]})
-        assert b["canary_word"] not in r.text
+        sess = session_for(a)
+        own = sess.post("/search", data={"q": a["canary_word"]}).text       # control: search works on your own room
+        assert a["canary_record_id"] in own
+        r = sess.post("/search", data={"q": b["canary_word"]})
+        shown = r.text.replace(f'value="{b["canary_word"]}"', "")             # the search box echoes what was typed
+        assert b["canary_word"] not in shown and b["canary_record_id"] not in shown
 
 
 def test_search_words_not_in_request_logs(stacks, session_for, request_log_lines):
@@ -72,7 +76,8 @@ def test_kill_switch_takes_every_stack_offline(stacks, fire_kill_switch, restore
     fire_kill_switch(reason="drill")
     try:
         for s in stacks:
-            with urllib.request.urlopen(s["portal_url"] + "/", timeout=10) as r:
-                assert "maintenance" in r.read().decode().lower()
+            with pytest.raises(urllib.error.HTTPError) as e:         # 503 with Retry-After, so monitors see it
+                urllib.request.urlopen(s["portal_url"] + "/", timeout=10)
+            assert e.value.code == 503 and "maintenance" in e.value.read().decode().lower()
     finally:
         restore_all()

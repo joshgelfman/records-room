@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Binders{% endblock %}
+{% block main %}
+<h1>Your binders</h1>
+{% if not matters %}<p class="empty">No binders are published to your room yet.</p>{% endif %}
+<div class="shelf">
+{% for m in matters %}
+  <a class="spine" href="/matters/{{ m.id }}">
+    <span class="t">{{ m.name }}</span>
+    <span class="a">{{ m.address or '' }}</span>
+    <span class="n">{{ m.carded }} carded · {{ m.records - m.carded }} set aside · {{ m.pages }} pages</span>
+    <span class="d">Published {{ m.published_at.strftime('%b %-d, %Y') if m.published_at else '' }}</span>
+  </a>
+{% endfor %}
+</div>
+{% endblock %}

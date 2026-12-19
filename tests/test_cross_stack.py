@@ -21,6 +21,8 @@ def test_db_credentials_refused_across_stacks():
 
 
 def test_bucket_access_refused_across_stacks():
+    if all(s.get("local") for s in load_stacks()):
+        pytest.skip("local stacks keep objects in separate folders; the bucket test needs the cloud stacks")
     from google.cloud import storage            # noqa: PLC0415 (installed in Phase 1)
     from google.api_core.exceptions import Forbidden
     for a, b in pairs():

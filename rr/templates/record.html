@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ r.official_ref }}{% endblock %}
+{% block bodyclass %}wide{% endblock %}
+{% block main %}
+{% if demo %}<p class="demo">Demo data. This binder was published by a demo script, not reviewed and approved by Records Room.</p>{% endif %}
+<p class="crumb"><a href="/matters">Binders</a> › <a href="/matters/{{ r.matter_id }}">{{ r.matter_name }}</a></p>
+<div class="split">
+<article class="card">
+  <p class="ref">{{ r.official_ref }} · recorded {{ r.recorded_date or 'date unknown' }} · {{ r.pages }} page{{ 's' if r.pages != 1 }}</p>
+  <h1>{{ card.title or r.title }}</h1>
+  {% if r.coverage != 'carded' %}
+    <p class="one">Set aside: {{ r.excuse }}</p>
+  {% else %}
+  <p class="one">{{ card.one_line }}</p>
+  <dl>
+    {% if card.who %}<dt>Who</dt><dd>{{ card.who }}</dd>{% endif %}
+    {% if card.what_land %}<dt>What land</dt><dd>{{ card.what_land.text }}
+      <span class="tag">Covers the subject parcel: {{ card.what_land.covers_subject_parcel }}</span>
+      <span class="basis">{{ card.what_land.basis }}</span></dd>{% endif %}
+    {% if card.what_it_does %}<dt>What it does</dt><dd><ul>
+      {% for d in card.what_it_does %}<li>{{ d.text }} <a class="cite" href="#p-{{ d.page }}" data-page="{{ d.page }}">p. {{ d.page }}</a>
+        <q>{{ d.quote }}</q></li>{% endfor %}</ul></dd>{% endif %}
+    {% if card.how_long %}<dt>How long</dt><dd>{{ card.how_long }}</dd>{% endif %}
+    {% if card.where_it_stands %}<dt>Where it stands</dt><dd>{{ card.where_it_stands.text }}
+      <span class="tag">{{ card.where_it_stands.status }} · {{ card.where_it_stands.evidence }} {{ card.where_it_stands.evidence_date }}</span></dd>{% endif %}
+    {% if card.what_it_means_now %}<dt>What it may mean <small>(for attorney review)</small></dt><dd>{{ card.what_it_means_now }}</dd>{% endif %}
+    {% if card.what_to_check %}<dt>What to check</dt><dd><ul>{% for x in card.what_to_check %}<li>{{ x if x is string else (x.text or x) }}</li>{% endfor %}</ul></dd>{% endif %}
+    {% if card.connected_records %}<dt>Connected records</dt><dd><ul>
+      {% for c in card.connected_records %}{% set k = c.split(' ')[0] %}<li>{% if linked.get(k) %}<a href="/records/{{ linked[k] }}">{{ c }}</a>{% else %}{{ c }}{% endif %}</li>{% endfor %}</ul></dd>{% endif %}
+  </dl>
+  {% endif %}
+  <section class="custody">
+    <h2>Custody</h2>
+    <p>SHA-256 <code>{{ r.sha256 }}</code><br>MD5 <code>{{ r.md5 }}</code></p>
+    <p>Retrieved {{ r.retrieved_at.strftime('%b %-d, %Y') }} by {{ r.method }}{% if r.source_url %} from {{ r.source_url }}{% endif %}.
+    {% if card.how_it_was_read %}Read by {{ card.how_it_was_read.reader }} on {{ card.how_it_was_read.date }}; card version {{ r.card_version_no }}{% if demo %}, not reviewed (demo){% else %} approved {{ r.card_approved_at.strftime('%b %-d, %Y') if r.card_approved_at }}{% endif %}.{% endif %}</p>
+    {% if has_original %}
+      <button class="dl" data-record="{{ r.id }}">Download the original (byte-exact PDF)</button>
+      <p class="fine">Pages on the right are reading copies. The download is the file exactly as retrieved, checked against the hash above before it leaves.</p>
+    {% else %}
+      <p class="fine">The original isn't loaded in this demo room. Reading copies are on the right.</p>
+    {% endif %}
+  </section>
+</article>
+<section class="viewer" aria-label="Pages">
+  {% for i in imgs %}<figure id="p-{{ i.n }}"><img src="{{ i.src }}" alt="Page {{ i.n }}" loading="lazy"><figcaption>p. {{ i.n }}</figcaption></figure>{% endfor %}
+  {% if not imgs %}<p class="empty">No page images for this record.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

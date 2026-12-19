@@ -19,8 +19,8 @@ def seed_matter(url, n_cards=6):
                      retrieved_at, method, bucket_object, generation, coverage)
                      values (%s, %s, 't', 2, %s, %s, 10, now(), 'download', 'o', 1, 'carded') returning id""",
               (m, f"CFN {i}", hashlib.sha256(str(i).encode()).hexdigest(), MD5))[0][0]
-        cv = q(url, "insert into card_version (record_id, version, card, checks, drafted_by, approved_by, approved_at) "
-                    "values (%s, 1, '{}', '{}', 'claude', 'josh', now()) returning id", (r,))[0][0]
+        cv = q(url, "insert into card_version (record_id, version, card, checks, drafted_by) "
+                    "values (%s, 1, '{}', '{}', 'claude') returning id", (r,))[0][0]   # the publish gate approves cards
         q(url, "update record set current_card_version = %s where id = %s", (cv, r))
     return m
 
