@@ -29,7 +29,7 @@ if [ ! -f "$H/$SLUG/secrets.json" ]; then
   WORK=$(mktemp -d); tar xzf "$DATA" -C "$WORK"
   $PY tools/local_stack.py create --home "$H" --slug $SLUG --name "Bob's Development Service" --port "${RR_DB_PORT:-55511}" \
      --person bob@bobsdev.test:firm_admin --person guest@bobsdev.test:viewer >/dev/null
-  $PY demo/wawa_binder.py > "$WORK/binder.json"     # current template: findings up front, records behind tabs
+  $PY demo/wawa_binder.py ${RR_BINDER_EXTRA:-} > "$WORK/binder.json"   # RR_BINDER_EXTRA: maps + review JSON     # current template: findings up front, records behind tabs
   EXTRA=(); [ -n "${RR_ORIGINALS:-}" ] && EXTRA=(--originals "$RR_ORIGINALS")   # folder of the original PDFs, if on this Mac
   $PY tools/load_room.py --home "$H" --slug $SLUG --room "$WORK/wawa/room.json" --cards "$WORK/wawa/cards" \
      --pages "$WORK/wawa/pages" --ocr "$WORK/wawa/ocr" --matter-name "Wawa, 7140 Pines Boulevard" \

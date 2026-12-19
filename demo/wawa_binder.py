@@ -77,4 +77,18 @@ sec('history', 'How the site got here', """
 sec('sources', 'Where these records come from', """
 Every record in this binder is a public record from the Broward County Clerk's official records, searched through Dec. 5, 2026. Each one is kept byte-for-byte with its fingerprint. Records found in the searches that don't bear on the site are listed below with the reason they were set aside.""")
 
+# Optional: extra sections built elsewhere (story maps, aerial, site plan, the independent review), as a JSON list
+# of sections. A figure path in it is taken relative to that file. Each extra section may name "after": a heading
+# already in the same tab to sit under; otherwise it goes at the end of its tab.
+import pathlib, sys
+if len(sys.argv) > 1:
+    extra_file = pathlib.Path(sys.argv[1]).resolve()
+    for x in json.loads(extra_file.read_text()):
+        if x.get('figure'):
+            x['figure']['path'] = str(extra_file.parent / x['figure']['path'])
+        after = x.pop('after', None)
+        idx = [i for i, s in enumerate(S) if s['tab'] == x['tab'] and s['heading'] == after]
+        tail = [i for i, s in enumerate(S) if s['tab'] == x['tab']]
+        S.insert((idx or tail or [len(S) - 1])[-1] + 1, x)
+
 print(json.dumps({'tabs': TABS, 'sections': S}, indent=1))
